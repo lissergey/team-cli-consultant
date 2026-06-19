@@ -122,7 +122,7 @@ model_reasoning_effort = "xhigh"
 ```
 Note: model names come from `agy models`.
 
-Note: model availability depends on the user's auth tier. With `oauth-personal`, free Code Assist may restrict which models are routable. Verify with `agy -p "ping" --model "<name>"` — a 404 or empty answer means the model isn't routable on your tier; pick another from `agy models`.
+Note: model availability may depend on your account tier — run `agy models` to see what's routable on your current auth.
 
 ## Installation
 
@@ -313,7 +313,7 @@ cat /tmp/gemini_stderr.log
 | Empty `/tmp/codex_answer.txt` | Bad / expired session UUID, or codex auth issue | `cat /tmp/codex_stderr.log`; if "session not found" → re-prime (Path A or B); if auth → `codex login`. |
 | `404` or empty answer from `agy` | Model in `~/.gemini/antigravity-cli/settings.json` not routable on your tier | Pick another model from `agy models`. |
 | Rate-limit errors from `agy` | Too many requests in a short window | Slow down the consult cadence. |
-| `Approval mode overridden` / folder not trusted | `agy` refuses to run in untrusted workspace | Add the path to `trustedWorkspaces` in `~/.gemini/antigravity-cli/settings.json`. |
+| `agy` won't run / prompts for trust in an untrusted workspace | `agy` refuses to run in untrusted workspace | Add the path to `trustedWorkspaces` in `~/.gemini/antigravity-cli/settings.json`. |
 | Codex returns the previous answer | Output file wasn't rewritten (silent rejection upstream) | `stat /tmp/codex_answer.txt` — if mtime is stale, check `/tmp/codex_stderr.log` and re-run. |
 | Both consultants disagree confidently | Genuine non-falsifiable design choice | Per operational skill: iterate up to 4 rounds, escalate to user if no convergence. Don't pick a side without a tie-break. |
 
