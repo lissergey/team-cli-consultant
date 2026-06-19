@@ -13,7 +13,7 @@ Three independent reviewers, each with different blind spots:
 - `tools/ask_gemini.sh` — **Gemini** (second-opinion reviewer for final passes; **optional**, may be absent on some hosts)
 - **Plan-subagent** — Claude Code's `Agent` tool with `subagent_type=Plan, model=opus`; **always available** in any Claude Code session; **mandatory on every final-pass in Full mode** (when Codex + Gemini are both configured) and **mandatory replacement** for any unreachable CLI consultant
 
-Codex and Gemini run as **read-only persistent CLI sessions** that know the project. Plan-subagent is different: **fresh context per call** (no accumulated review history), no rate-limit, no **persistent-session** context-drift, but pays the cost of re-loading orienting context every call. Note: "no persistent-session drift" does NOT mean "no drift at all" — Plan-subagent can still drift on a given call via thin/wrong prompt, missing critical files in the grep list, or wrong-artifact priming. Treat Plan-subagent answers with the same scrutiny as Codex/Gemini answers; see "Plan-subagent drift" in failure modes. The three together catch a wider class of bugs than any pair — Plan-subagent specifically catches execution-readiness issues (broken indentation after iterative edits, fictional API refs, wire-shape gaps) that persistent-context reviewers systematically miss because they accumulate "we already discussed this" bias.
+Codex runs as a read-only persistent CLI session that knows the project; Gemini (on `agy`) runs **stateless** — a fresh read-only call per consultation against a disposable repo snapshot. Plan-subagent is different: **fresh context per call** (no accumulated review history), no rate-limit, no **persistent-session** context-drift, but pays the cost of re-loading orienting context every call. Note: "no persistent-session drift" does NOT mean "no drift at all" — Plan-subagent can still drift on a given call via thin/wrong prompt, missing critical files in the grep list, or wrong-artifact priming. Treat Plan-subagent answers with the same scrutiny as Codex/Gemini answers; see "Plan-subagent drift" in failure modes. The three together catch a wider class of bugs than any pair — Plan-subagent specifically catches execution-readiness issues (broken indentation after iterative edits, fictional API refs, wire-shape gaps) that persistent-context reviewers systematically miss because they accumulate "we already discussed this" bias.
 
 When only Codex is configured (Gemini wrapper absent), Plan-subagent acts as the second voice in **Codex-only-plus-Plan mode** — see below. Pure single-consultant mode is no longer the default fallback; if Codex is also down, escalate to the user.
 
@@ -118,7 +118,9 @@ Detect what's available:
 
 ```bash
 # Compose question files: same artifact version + same review questions
-# for all three; tool-specific preamble/scaffold may differ (Gemini's read-only prefix,
+# for all three; tool-specific preamble/scaffold may differ (Gemini's read-only prefix
+# — the prefix is now Gemini's primary read-only guardrail — agy has no plan-mode flag;
+# the wrapper's disposable snapshot is the hard repo protection —
 # Plan-subagent's "critical files to grep" section). Materially different prompts
 # break convergence/divergence comparison — don't paper over with "near-identical".
 cat > /tmp/codex_question.txt  <<'EOF' ...
@@ -231,7 +233,7 @@ Always prefix the Gemini question text with:
 
 > Do not modify any files. Analysis/review only — read and grep the repo as needed, but no edits, no writes, no shell side-effects.
 
-The CLI's `--approval-mode plan` blocks actual writes, but Gemini sometimes attempts them anyway and burns tokens on rejection dialogue. The explicit instruction reduces waste.
+`agy` has **no** read-only flag — in `-p` mode it auto-approves writes. Two layers protect you: (1) `ask_gemini.sh` runs `agy` against a disposable `git clone` snapshot, so any write it makes is discarded and never touches your repo; (2) this prompt prefix is the **primary behavioral guardrail** that keeps it from trying in the first place. The prefix is mandatory and load-bearing. **Also: phrase questions with repo-relative paths only** — `agy` can still write to absolute paths (`/tmp`, `$HOME`) outside the snapshot.
 
 Codex respects `-s read-only` reliably — no prefix needed.
 
@@ -261,13 +263,14 @@ Fields capture: date, artifact, task type, question, each consultant's TL;DR, yo
 |---|---|---|
 | Codex script returns empty answer | Node version mismatch in non-interactive bash, or stale session | Read `/tmp/codex_stderr.log`. If the wrapper's pinned `nvm use <X>` doesn't match the binary's actual Node version, fix the pin (see setting-up-cli-consultants). If session expired, re-prime. |
 | Codex returns previous answer | Output file wasn't rewritten (silent rejection) | Check `stat /tmp/codex_answer.txt` mtime against `date +%s` before reading; consult `/tmp/codex_stderr.log`. |
-| Gemini stderr full of red `429 / Too Many Requests` lines but answer is populated and exit 0 | **Normal** — Gemini retries 429s internally | Ignore the stderr noise. If it happens repeatedly within minutes, slow down consult cadence. |
-| `404` from Gemini | Configured model unavailable to the auth tier | Switch model in `~/.gemini/settings.json` or remove the `model.name` override. |
-| Gemini hangs ≥ 5 min | CLI session issue | Bump Bash tool timeout to 300000+; if still hangs, mark unreachable, continue independently. |
-| `Approval mode overridden ... folder not trusted` | Gemini refuses `--approval-mode plan` outside trusted workspaces | Set `GEMINI_CLI_TRUST_WORKSPACE=true` for the call, or trust the workspace once interactively. |
+| Gemini rate-limited (`429` errors) | Provider rate limit on `agy` | Slow consult cadence; if persistent, mark Gemini unreachable and let Plan-subagent replace. |
+| Model not routable from `agy` | Configured model unavailable to the auth tier | Pick another model from `agy models`, or unset the model in `~/.gemini/antigravity-cli/settings.json`. |
+| Gemini hangs ≥ 5 min | `agy` call stalled | Bump Bash tool timeout to 300000+; if still hangs, mark unreachable, continue independently. |
+| `Approval mode overridden ... folder not trusted` | Snapshot path not in trusted workspaces | Add the snapshot path (or its parent) to `trustedWorkspaces` in `~/.gemini/antigravity-cli/settings.json`. |
+| Gemini answer mentions editing/creating files | `agy` wrote to the disposable snapshot (harmless) | Writes hit the disposable snapshot, not your repo — no action required; tighten the read-only prefix if the token waste is significant. |
 | Both disagree confidently | Genuine non-falsifiable design choice | Iterate (give each the other's view) up to 4 rounds; if no convergence, escalate to user with both views — don't pick a side. |
 | Codex 429 / rate-limited mid-task | Provider rate limit | Switch to Plan-subagent for this pass; note in report ("Codex rate-limited; Plan-subagent took the primary slot"). Resume Codex on next pass if quota recovers. |
-| Gemini drift (answers reference nonexistent files / wrong project phase) | Stale session context, session contamination | Discard the answer; engage Plan-subagent as replacement for this pass; flag for re-priming the Gemini session at next opportunity. Don't try to "fix the answer" — fresh context wins. |
+| Gemini drift (answers reference nonexistent files / wrong project phase) | Stale context via thin/wrong prompt (agy is stateless — no persistent session to contaminate) | Discard the answer; engage Plan-subagent as replacement for this pass; tighten the prompt / re-dispatch with corrected context. Don't try to "fix the answer" — fresh context wins. |
 | Plan-subagent drift (answers wrong-artifact, addresses wrong review phase, hallucinates BLOCKERs that don't match the actual code) | Thin/wrong prompt; wrong commit-SHA/version reference in prompt; subagent took shortcuts. Note: citing **extra** real files beyond the grep-list is NOT drift — that's often a useful catch. Drift means the answer is unmoored from the actual artifact. | First, distinguish cause: (a) if your Plan-subagent prompt was materially defective (wrong artifact, wrong commit, missing critical context), the WHOLE triple is suspect because the same defect would have affected the others too — re-compose the question and re-dispatch all three; (b) if the prompt was equivalent to Codex/Gemini's prompts and only Plan-subagent drifted, re-dispatch ONLY Plan-subagent with a tighter scaffold (quote artifact text inline, explicit grep-list). If the second Plan-subagent dispatch also drifts, escalate to user — the prompt template needs rework. Don't paper over with "Plan-subagent had no context" rationalization. |
 | Consultant fully unreachable (network/quota) | Outage | Continue with remaining consultants (Plan-subagent always available in Claude Code sessions); mark in report. Don't block. |
 | Plan-subagent unavailable (no Agent tool in runtime) | Running outside Claude Code (e.g., direct CLI Codex/Gemini session, or another agent runtime) | Degrade to v1.x dual policy for this final-pass; explicit disclosure line `Plan-subagent UNAVAILABLE (no Agent tool in this runtime)` in the report. Surface to user — this likely means the operational skill is being executed in the wrong environment. |
@@ -285,7 +288,7 @@ If a consultant is unreachable or returns an unclear answer, **continue independ
 - Thinking "Codex already said yes, no point asking Gemini"
 - Thinking "user told me to skip — they decided"
 - Running the final-pass sequentially instead of dispatching all available consultants in the same orchestration turn
-- Skipping the Gemini read-only prefix
+- Skipping the Gemini read-only prefix (it's now Gemini's primary read-only guardrail, not a backstop to a CLI flag)
 - About to consult on a naming/style/wording choice
 - Reporting a Codex-only final-pass without the `Gemini SKIPPED` disclosure line
 - Considering "I'll just delete `tools/ask_gemini.sh` from this project to escape triple-mandatory final-pass" — that's policy laundering, observable in git diff; you'll still owe Codex + Plan-subagent on every final-pass plus the disclosure line
