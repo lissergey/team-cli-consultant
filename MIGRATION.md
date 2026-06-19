@@ -24,7 +24,7 @@ Policy and modes are unchanged from v2.0 (triple-mandatory final-pass, scorecard
 
 ---
 
-# Migration Guide — v1.x → v2.0
+## v1.x → v2.0
 
 cli-consultants v2.0 is a **breaking policy change**. Existing v1.x setups continue to work without errors, but the operational discipline expected of the agent has changed. Read this before bumping installations.
 
