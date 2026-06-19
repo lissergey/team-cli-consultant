@@ -1,4 +1,30 @@
-# Migration Guide — v1.x → v2.0
+# Migration Guide
+
+## v2.1 — Gemini channel migrates to Antigravity CLI (`agy`)
+
+Google EOL'd the `gemini` CLI for free / AI Pro / Ultra on **2026-06-18**. The
+"Gemini" consultant channel now runs on the **Antigravity CLI** (`agy`). The
+human-facing name stays **Gemini** — only the binary changed.
+
+**What changed**
+- `tools/ask_gemini.sh` calls `agy -p` instead of `gemini`.
+- **Read-only** is no longer a CLI flag (`agy` has no `--approval-mode plan`). The
+  wrapper runs `agy` inside a disposable `git clone --local` snapshot; any write is
+  discarded with the clone. The read-only prompt prefix is now the primary
+  behavioral guardrail.
+- **Stateless** — no more `--resume`/session priming; each call is fresh.
+- **No nvm/npm** for this channel — `agy` is a standalone binary (`agy update` to upgrade).
+
+**What you need to do**
+- Install the Antigravity CLI (`agy`) and authenticate.
+- Re-run the `setting-up-cli-consultants` skill (idempotent) to refresh `tools/ask_gemini.sh`.
+- Submodule repos are not yet supported by the snapshot (the wrapper hard-fails on `.gitmodules`).
+
+Policy and modes are unchanged from v2.0 (triple-mandatory final-pass, scorecard schema).
+
+---
+
+## v1.x → v2.0
 
 cli-consultants v2.0 is a **breaking policy change**. Existing v1.x setups continue to work without errors, but the operational discipline expected of the agent has changed. Read this before bumping installations.
 
@@ -34,6 +60,8 @@ Trigger description updated: "at least 2 of 3 consultants engaged" (was: "both c
 - Failure modes for Codex 429 / Gemini drift (Plan-subagent was already mandatory replacement)
 - Agent-execution question on final-pass (introduced in v1.2.0; still mandatory)
 
+> **Note for v1.x → v2.1 readers:** The statements above ("wrappers unchanged", "No wrapper scripts to reinstall") describe the v2.0 release only. **v2.1 DOES change the Gemini wrapper** (`tools/ask_gemini.sh`): it migrates from the EOL'd `gemini` CLI to `agy`, severs the clone's `origin` to prevent push-escapes, and adds tracked-symlink escape detection plus output sanitization. See the **v2.1** section above for what you need to do.
+
 ## Action required for existing installations
 
 If your project has `tools/ask_codex.sh` and `tools/ask_gemini.sh` already wired up from v1.x:
@@ -42,7 +70,7 @@ If your project has `tools/ask_codex.sh` and `tools/ask_gemini.sh` already wired
 2. (Optional) Re-run the `setting-up-cli-consultants` skill — it's idempotent. New install would write the v2.0 scorecard schema and refresh the CLAUDE.md section text.
 3. Communicate to teammates: from now on, every final-pass dispatches all three reviewers in parallel.
 
-No wrapper scripts to reinstall, no session re-priming, no auth changes.
+No wrapper scripts to reinstall, no session re-priming, no auth changes. (This applies to the v2.0 release; v2.1 requires reinstalling `ask_gemini.sh` — see the v2.1 section above.)
 
 ## Parked for v2.1
 

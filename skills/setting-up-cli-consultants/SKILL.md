@@ -1,6 +1,6 @@
 ---
 name: setting-up-cli-consultants
-description: Use when the user wants to install or replicate the Codex (and optionally Gemini) CLI consultant flow in a project (wrapper scripts, CLAUDE.md policy section, scorecard), or when `tools/ask_codex.sh` / `tools/ask_gemini.sh` are missing but the project's CLAUDE.md references the consultant flow. Codex is required; Gemini is optional but recommended. Pairs with using-cli-consultants (the operational skill).
+description: Use when the user wants to install or replicate the Codex (and optionally Gemini) CLI consultant flow in a project (wrapper scripts, CLAUDE.md policy section, scorecard), or when `tools/ask_codex.sh` / `tools/ask_gemini.sh` are missing but the project's CLAUDE.md references the consultant flow. Codex is required; Gemini is optional but recommended, powered by the Antigravity CLI (`agy`). Pairs with using-cli-consultants (the operational skill).
 ---
 
 # Setting up CLI Consultants
@@ -10,7 +10,7 @@ description: Use when the user wants to install or replicate the Codex (and opti
 This skill installs the file-based Codex (+ optional Gemini) consultant flow in a project, plus references to the Plan-subagent prompt template for in-session reviews. After setup, the project has:
 
 - `tools/ask_codex.sh` — required Codex wrapper
-- `tools/ask_gemini.sh` — optional Gemini wrapper (skipped if Gemini CLI not installed on the host)
+- `tools/ask_gemini.sh` — optional Gemini wrapper, powered by the Antigravity CLI (`agy`); skipped if `agy` not installed
 - A "CLI Consultants" section in `CLAUDE.md` declaring the policy (with Plan-subagent as a third channel)
 - `.agent/consultant_scorecard.md` for tracking multi-consultant calls
 
@@ -48,15 +48,15 @@ if ! command -v codex >/dev/null; then
 fi
 codex --version
 
-# 2. Gemini CLI on PATH — OPTIONAL (need >= 0.40 if installed)
+# 2. Antigravity CLI (`agy`) on PATH — OPTIONAL
 #    Absence is fine and expected on hosts where the teammate doesn't use Gemini.
 #    The install will produce Codex-only-plus-Plan mode in that case.
-if command -v gemini >/dev/null; then
+if command -v agy >/dev/null; then
     GEMINI_INSTALLED=1
-    gemini --version
+    agy --version
 else
     GEMINI_INSTALLED=0
-    echo "Gemini CLI not detected — installing in Codex-only-plus-Plan mode."
+    echo "Antigravity CLI (`agy`) not detected — installing in Codex-only-plus-Plan mode."
     echo "(Operational consequence: every consultation report carries the line"
     echo " 'Gemini SKIPPED (not configured on this host)'. See using-cli-consultants.)"
 fi
@@ -72,45 +72,41 @@ fi
 CODEX_NODE_VER=$(readlink -f "$(command -v codex)" | grep -oE 'node/v[0-9]+\.[0-9]+\.[0-9]+' | cut -d/ -f2 | sed 's/^v//')
 echo "Codex lives under Node: ${CODEX_NODE_VER:-UNKNOWN}"
 
-if [ "$GEMINI_INSTALLED" = 1 ]; then
-    GEMINI_NODE_VER=$(readlink -f "$(command -v gemini)" | grep -oE 'node/v[0-9]+\.[0-9]+\.[0-9]+' | cut -d/ -f2 | sed 's/^v//')
-    echo "Gemini lives under Node: ${GEMINI_NODE_VER:-UNKNOWN}"
-fi
 # If UNKNOWN: the binary is not under nvm (system install, brew, etc.) — the
 # wrapper's `nvm use` line should be removed for that CLI, OR the user should
 # reinstall the CLI under nvm. Surface this to the user before continuing.
+# Note: `agy` is a standalone binary (no nvm needed for the Gemini channel).
 
-# 5. Verify those exact Node versions are present (not just "any 22").
+# 5. Verify the Codex Node version is present (not just "any 22").
 #    Match by major.minor.patch — a host may have v22.13 / v22.22 / v23.6 etc.
 . "$HOME/.nvm/nvm.sh"
 NODE_PATTERN="v${CODEX_NODE_VER}\b"
-[ "$GEMINI_INSTALLED" = 1 ] && NODE_PATTERN="v(${CODEX_NODE_VER}|${GEMINI_NODE_VER})\b"
 nvm ls | grep -E "$NODE_PATTERN"
 
 # 6. /tmp is writable
 touch /tmp/__consultant_setup_probe && rm /tmp/__consultant_setup_probe && echo "/tmp: ok"
 ```
 
-The detected `CODEX_NODE_VER` / `GEMINI_NODE_VER` get sed'd into the wrapper templates at install time (see Step 3 below). **Do not hardcode versions** — that's how silent failures happen on hosts where the user only has Node 23.x.
+The detected `CODEX_NODE_VER` gets sed'd into the Codex wrapper template at install time (see Step 3 below). **Do not hardcode versions** — that's how silent failures happen on hosts where the user only has Node 23.x. The Gemini channel (`agy`) is a standalone binary with no Node dependency.
 
-**Version warning (if Gemini is installed):** Gemini < 0.40 does NOT support `--approval-mode plan` (only `default | auto_edit | yolo`) and `--resume` semantics differ. If the installed version is older, run `npm install -g @google/gemini-cli@latest` (with the user's permission) before installing the wrappers.
+**Version note (if `agy` is installed):** `agy` is a standalone Go binary (verified on 1.0.1). It has **no read-only flag** — `ask_gemini.sh` enforces read-only by running `agy` in a disposable `git clone --local`. Update with `agy update`; install via the Antigravity CLI installer (not npm).
 
 **If `codex` is missing:** stop and tell the user. Don't `npm install -g` without permission — the CLI is user-owned. Codex is required.
 
-**If `gemini` is missing:** proceed with Codex-only-plus-Plan install. Surface to the user that the result is **Codex-only-plus-Plan mode** (operational consequence: triple-mandatory final-pass downgrades to Codex + Plan-subagent quasi-dual pass with a mandatory `Gemini SKIPPED (not configured on this host); Plan-subagent compensating as second voice` disclosure line in every report). If they later install Gemini, they can re-run this skill — it's idempotent and will add the missing wrapper, upgrading the project to Full mode.
+**If `agy` is missing:** proceed with Codex-only-plus-Plan install. Surface to the user that the result is **Codex-only-plus-Plan mode** (operational consequence: triple-mandatory final-pass downgrades to Codex + Plan-subagent quasi-dual pass with a mandatory `Gemini SKIPPED (not configured on this host); Plan-subagent compensating as second voice` disclosure line in every report). If they later install `agy`, they can re-run this skill — it's idempotent and will add the missing wrapper, upgrading the project to Full mode.
 
 **If nvm is missing OR a binary lives outside nvm:** surface this; the user decides between (a) reinstalling the CLI under nvm, or (b) removing the `nvm use` line from that wrapper.
 
-## CLI flag reference (current as of Codex 0.125 / Gemini 0.40)
+## CLI flag reference (current as of Codex 0.125 / agy 1.0.1)
 
-| Concern | Codex | Gemini |
+| Concern | Codex | Gemini (`agy`) |
 |---|---|---|
-| Read-only sandbox | `-s read-only` | `--approval-mode plan` |
-| Resume a session | `codex exec -s read-only resume <UUID>` (or `--last`) | `gemini --resume latest` (or `--resume <index>` — NOT a UUID) |
+| Read-only sandbox | `-s read-only` | none — wrapper isolates via disposable git clone |
+| Resume a session | `codex exec -s read-only resume <UUID>` (or `--last`) | n/a — stateless; fresh `agy -p` per call |
 | Output to file | `-o, --output-last-message <FILE>` | redirect stdout (`> file`) |
 | Non-interactive prompt | positional or stdin | `-p ""` with stdin pipe |
-| List sessions | `codex resume --all` (interactive picker) | `gemini --list-sessions` |
-| Default model | `model` in `~/.codex/config.toml` (override with `-m`) | `model.name` in `~/.gemini/settings.json` (override with `-m`) |
+| List sessions | `codex resume --all` (interactive picker) | n/a |
+| Default model | `model` in `~/.codex/config.toml` (override with `-m`) | `model` in `~/.gemini/antigravity-cli/settings.json` (list via `agy models`; override with `--model`) |
 
 The `-m` / `--model` flag on either side overrides the configured default. If reproducibility matters, pin the model explicitly — either in the wrapper script via `-m`, or globally:
 
@@ -120,14 +116,13 @@ model = "gpt-5.5"
 model_reasoning_effort = "xhigh"
 ```
 
-**Gemini** (`~/.gemini/settings.json`):
+**Gemini** (`~/.gemini/antigravity-cli/settings.json`):
 ```json
-{
-  "model": { "name": "gemini-3.1-pro-preview" }
-}
+{ "model": "Gemini 3.1 Pro (High)", "trustedWorkspaces": ["/path/to/repo"] }
 ```
+Note: model names come from `agy models`.
 
-Note: model availability depends on the user's auth tier. With `oauth-personal`, free Code Assist may restrict which models are routable. Verify with `gemini -m <id> -p "ping" --skip-trust` — a 404 means the model is unavailable to your account.
+Note: model availability may depend on your account tier — run `agy models` to see what's routable on your current auth.
 
 ## Installation
 
@@ -162,25 +157,20 @@ The skill ships four templates in `templates/`:
    fi
    ```
 
-3. **Pin Node versions in the wrappers** (required — see pre-flight #4):
+3. **Pin Node version in the Codex wrapper** (required — see pre-flight #4):
    ```bash
    sed -i "s|__REPLACE_WITH_CODEX_NODE_VERSION__|$CODEX_NODE_VER|" tools/ask_codex.sh
-
-   if [ "$GEMINI_INSTALLED" = 1 ]; then
-       sed -i "s|__REPLACE_WITH_GEMINI_NODE_VERSION__|$GEMINI_NODE_VER|" tools/ask_gemini.sh
-   fi
    ```
-   Verify the substitutions:
+   Verify the substitution:
    ```bash
    grep "nvm use" tools/ask_codex.sh
-   [ -f tools/ask_gemini.sh ] && grep "nvm use" tools/ask_gemini.sh
-   # Should print real versions, not the __REPLACE_WITH_*__ placeholders.
+   # Should print a real version, not the __REPLACE_WITH_CODEX_NODE_VERSION__ placeholder.
    ```
-   If a binary lives outside nvm (Step 4 above returned `UNKNOWN`): delete the `nvm use` line from the corresponding wrapper instead of running the sed.
+   If the Codex binary lives outside nvm (Step 4 above returned `UNKNOWN`): delete the `nvm use` line from the wrapper instead of running the sed. The Gemini wrapper (`ask_gemini.sh`) uses `agy`, a standalone binary — no nvm needed there.
 
 4. **Configure session references.**
    - **Codex:** the template has `SESSION_ID="__REPLACE_WITH_CODEX_SESSION_ID__"`. After creating the session (see "Session creation" below), `sed -i` the UUID in.
-   - **Gemini (only if installed):** the template defaults to `SESSION_REF="latest"` — no replacement needed unless you maintain multiple consultant sessions per project. In that case, run `gemini --list-sessions`, pick the index, and edit the variable.
+   - **Gemini (`agy`):** the wrapper is stateless — no session reference to configure. Each `ask_gemini.sh` call is a fresh `agy -p` against a disposable snapshot.
 
 5. **Install the scorecard:**
    ```bash
@@ -226,12 +216,7 @@ The user runs the CLI interactively, primes it with project docs, exits, and cap
 3. Exit. Codex prints/persists the session ID (location depends on CLI version — usually shown on exit or stored in `~/.codex/sessions/`).
 4. User pastes the session ID into `tools/ask_codex.sh`, replacing `__REPLACE_WITH_CODEX_SESSION_ID__`.
 
-**Gemini (CLI 0.40+) — skip this block in Codex-only-plus-Plan mode (`GEMINI_INSTALLED=0`):**
-1. From the project root: `gemini` (interactive shell, no `--resume` for a fresh session).
-2. Inside, ask Gemini to read the same orienting docs as Codex (so the two sessions start with comparable context).
-3. Exit. The session is auto-saved per project.
-4. Verify with `gemini --list-sessions` — should show your new session at the top.
-5. **Do NOT paste a session ID** into `tools/ask_gemini.sh` — the wrapper already uses `--resume latest` by default. If you maintain multiple consultant sessions per project, run `--list-sessions`, pick the index of the right one, and replace `SESSION_REF="latest"` with `SESSION_REF="<index>"`.
+**Gemini channel (`agy`):** needs **no** session priming — it's stateless; each `ask_gemini.sh` call is a fresh `agy -p` against a disposable snapshot. Skip this block entirely; no action required for the Gemini channel.
 
 ### Path B — semi-automated
 
@@ -274,7 +259,7 @@ echo "Captured Codex session: $SESSION_ID"
 sed -i "s|__REPLACE_WITH_CODEX_SESSION_ID__|$SESSION_ID|" tools/ask_codex.sh
 ```
 
-For Gemini under Path B: prime via `gemini -p "$PRIME" --approval-mode plan` (or with `--skip-trust` / `GEMINI_CLI_TRUST_WORKSPACE=true` if the workspace isn't trusted yet), then verify with `gemini --list-sessions`. The `latest` default in the wrapper picks it up automatically — no sed needed unless you maintain multiple sessions per project. Note: Gemini will print 429 retry chatter to stderr even on success; redirect to a log if the noise is alarming.
+For the Gemini channel under Path B: no action needed — `agy` is stateless; `ask_gemini.sh` will work immediately after installation with no priming step.
 
 ### Smoke-test
 
@@ -294,7 +279,7 @@ EOF
 ./tools/ask_gemini.sh
 ```
 
-Expected: a paragraph or two of architectural commentary in each `_answer.txt`. The Gemini smoke test mirrors the operational skill's required prefix on purpose — even though `--approval-mode plan` already blocks writes, including the prefix here builds the right muscle memory for actual consultations.
+Expected: a paragraph or two of architectural commentary in each `_answer.txt`. The Gemini smoke test mirrors the operational skill's required prefix on purpose — the read-only prefix is the behavioral guardrail; the disposable snapshot (the `git clone --local` + `mktemp` + `trap cleanup` in `ask_gemini.sh`) is what blocks persistent writes, not a CLI flag.
 
 In **Codex-only-plus-Plan mode** (`tools/ask_gemini.sh` not installed), skip the second smoke test block — it has nothing to call. The Codex one is sufficient.
 
@@ -307,8 +292,8 @@ Based on what agents miss without this skill:
 | Gap | Mitigation |
 |---|---|
 | Inventing a different file layout (`tools/consult-codex.sh`, `tools/dual-review.sh`, `tools/consults/` etc.) | Use the canonical names verbatim: `tools/ask_codex.sh`, `tools/ask_gemini.sh`. Don't add a `dual-review.sh` — the operational skill runs them in parallel via shell `&` instead. |
-| Missing sandbox flags | `-s read-only` (Codex) and `--approval-mode plan` (Gemini) are required, not optional. They're already in the templates — don't strip them. |
-| Forgetting `nvm use` | Both wrappers source nvm and pin a Node version. Without this, the script silently fails on hosts whose default Node is older than the CLI requires. |
+| Missing sandbox flags | `-s read-only` (Codex) is required, not optional — it's already in the template, don't strip it. The snapshot isolation in `ask_gemini.sh` IS the Gemini read-only mechanism — don't strip the `git clone`/`mktemp`/`trap cleanup` lines. |
+| Forgetting `nvm use` | The Codex wrapper sources nvm and pins a Node version. Without this, the script silently fails on hosts whose default Node is older than Codex requires. (`agy` has no nvm dependency — this gap is Codex-only.) |
 | Skipping the `/tmp` file convention | The wrappers are deliberately file-based so the agent only needs one Bash approval per script, not per question. Don't change the question/answer file paths. |
 | Skipping the Gemini read-only prefix in the operational policy | This belongs in the operational skill (`using-cli-consultants`), not the wrappers — the prefix is in the prompt text, not the script. Make sure the user knows about it. |
 
@@ -324,10 +309,11 @@ cat /tmp/gemini_stderr.log
 | Symptom | Likely cause | Action |
 |---|---|---|
 | `tools/ask_codex.sh: line N: codex: command not found` | The wrapper's pinned Node version has no codex installed under it. Almost always: `nvm use` switched away from the version that hosts codex. | Re-run pre-flight Step 4 (`readlink -f $(command -v codex)`); ensure the wrapper's `nvm use <X>` matches the binary's actual Node version. |
+| `agy: command not found` | `agy` not on PATH | Install Antigravity CLI / run `agy install` to add it to PATH. |
 | Empty `/tmp/codex_answer.txt` | Bad / expired session UUID, or codex auth issue | `cat /tmp/codex_stderr.log`; if "session not found" → re-prime (Path A or B); if auth → `codex login`. |
-| `404` from gemini | Model in `~/.gemini/settings.json` not available to the auth tier | Switch model (e.g. `gemini-2.5-pro` is widely available on `oauth-personal`), or remove the `model.name` override to fall back to CLI default. |
-| Gemini stderr full of red `Too Many Requests / 429` lines but `/tmp/gemini_answer.txt` is populated and exit 0 | **Normal** — Gemini retries 429s internally. The retry chatter is noisy but the call succeeded. | Ignore. If it happens repeatedly within a short window, slow down the consult cadence. |
-| `Approval mode overridden to "default" because the current folder is not trusted` | Gemini refuses `--approval-mode plan` outside trusted workspaces | Set `GEMINI_CLI_TRUST_WORKSPACE=true` for the call, or trust the workspace interactively once. The wrapper is best invoked from the project root after that. |
+| `404` or empty answer from `agy` | Model in `~/.gemini/antigravity-cli/settings.json` not routable on your tier | Pick another model from `agy models`. |
+| Rate-limit errors from `agy` | Too many requests in a short window | Slow down the consult cadence. |
+| `agy` won't run / prompts for trust in an untrusted workspace | `agy` refuses to run in untrusted workspace | Add the path to `trustedWorkspaces` in `~/.gemini/antigravity-cli/settings.json`. |
 | Codex returns the previous answer | Output file wasn't rewritten (silent rejection upstream) | `stat /tmp/codex_answer.txt` — if mtime is stale, check `/tmp/codex_stderr.log` and re-run. |
 | Both consultants disagree confidently | Genuine non-falsifiable design choice | Per operational skill: iterate up to 4 rounds, escalate to user if no convergence. Don't pick a side without a tie-break. |
 
@@ -342,7 +328,7 @@ The templates are starting points. Reasonable adaptations:
 Do **not** adapt:
 
 - The sandbox flags
-- The session-resume mechanism
+- The disposable-snapshot isolation block (the `git clone`/`mktemp`/`trap cleanup` in `ask_gemini.sh`)
 - The `/tmp/{codex,gemini}_{question,answer}.txt` file convention
 - The policy table's mandatory rows
 
