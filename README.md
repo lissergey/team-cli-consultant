@@ -40,9 +40,9 @@ The plugin only ships skill content. Each teammate needs to set up their own aut
 3. Per project: a primed Codex session (UUID pasted into `tools/ask_codex.sh`).
 
 **Optional but recommended:**
-4. **Gemini CLI** (`@google/gemini-cli` ≥ 0.40 — earlier versions don't support `--approval-mode plan` and use different `--resume` semantics) installed under nvm-managed Node ≥ 20.
-5. `~/.gemini/` auth set up (oauth-personal works; the CLI walks you through it interactively).
-6. Per project: a primed Gemini session (the wrapper resumes `latest` by default).
+4. **Antigravity CLI** (`agy`, the successor to the EOL'd Gemini CLI; verified on 1.0.1) installed via the official installer (standalone binary, not npm/nvm).
+5. `agy` authenticated (it walks you through sign-in; settings live at `~/.gemini/antigravity-cli/settings.json`).
+6. No per-project session needed — the Gemini channel is stateless (`ask_gemini.sh` runs a fresh `agy -p` against a disposable snapshot).
 
 **Always available (no install needed):**
 7. **Plan-subagent** — invoked via Claude Code's `Agent` tool at consultation time. No CLI, no auth, no session priming. Serves three roles: (a) **mandatory third channel on every final-pass in Full mode (v2.0 — was optional bonus in v1.x)**; (b) mandatory replacement when Codex is rate-limited or Gemini is drifting; (c) compensating second voice in Codex-only-plus-Plan mode.
@@ -51,7 +51,7 @@ If Gemini is not installed, the setup skill produces **Codex-only-plus-Plan mode
 
 Use the `setting-up-cli-consultants` skill — it handles all of this and detects which mode applies on each teammate's machine.
 
-The skill assumes nvm at `$HOME/.nvm`. If a teammate uses a different Node manager (asdf, fnm), they'll need to adapt the `nvm use` lines in the wrappers — or remove them if Node is system-wide.
+`ask_codex.sh` assumes nvm at `$HOME/.nvm`; `ask_gemini.sh` no longer uses nvm. If a teammate uses a different Node manager (asdf, fnm) for Codex, they'll need to adapt the `nvm use` lines in `ask_codex.sh` — or remove them if Node is system-wide.
 
 ## What the skills enforce
 

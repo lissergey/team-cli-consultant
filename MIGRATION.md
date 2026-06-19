@@ -1,3 +1,29 @@
+# Migration Guide
+
+## v2.1 — Gemini channel migrates to Antigravity CLI (`agy`)
+
+Google EOL'd the `gemini` CLI for free / AI Pro / Ultra on **2026-06-18**. The
+"Gemini" consultant channel now runs on the **Antigravity CLI** (`agy`). The
+human-facing name stays **Gemini** — only the binary changed.
+
+**What changed**
+- `tools/ask_gemini.sh` calls `agy -p` instead of `gemini`.
+- **Read-only** is no longer a CLI flag (`agy` has no `--approval-mode plan`). The
+  wrapper runs `agy` inside a disposable `git clone --local` snapshot; any write is
+  discarded with the clone. The read-only prompt prefix is now the primary
+  behavioral guardrail.
+- **Stateless** — no more `--resume`/session priming; each call is fresh.
+- **No nvm/npm** for this channel — `agy` is a standalone binary (`agy update` to upgrade).
+
+**What you need to do**
+- Install the Antigravity CLI (`agy`) and authenticate.
+- Re-run the `setting-up-cli-consultants` skill (idempotent) to refresh `tools/ask_gemini.sh`.
+- Submodule repos are not yet supported by the snapshot (the wrapper hard-fails on `.gitmodules`).
+
+Policy and modes are unchanged from v2.0 (triple-mandatory final-pass, scorecard schema).
+
+---
+
 # Migration Guide — v1.x → v2.0
 
 cli-consultants v2.0 is a **breaking policy change**. Existing v1.x setups continue to work without errors, but the operational discipline expected of the agent has changed. Read this before bumping installations.
