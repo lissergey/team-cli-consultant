@@ -10,8 +10,8 @@
 # auto-approves writes). Instead the wrapper runs agy against a disposable, isolated
 # `git clone --local` of the repo: anything agy edits/commits dies with the clone.
 # After cloning, `origin` is immediately removed so the snapshot cannot push back to
-# the real repo. Tracked symlinks that resolve outside the repo root are rejected
-# before cloning to prevent write-escape via symlink targets.
+# the real repo. Absolute symlink targets and relative targets escaping the repo are
+# rejected before cloning to prevent write-escape via symlink targets.
 # This protects the repo (working tree, .git, refs, config). It does NOT sandbox the
 # whole filesystem — keep the read-only prompt prefix and use repo-relative paths only.
 #
@@ -43,14 +43,20 @@ if [ -f "$ROOT/.gitmodules" ]; then
     exit 1
 fi
 
-# Reject tracked symlinks that resolve outside the repo (write-escape vector).
+# Reject absolute or escaping tracked symlinks (write-escape vector).
+# git clone copies symlink content verbatim: an absolute target still points at
+# the real repo path from inside the snapshot.  Only relative targets that stay
+# within the repo are safe (they resolve identically inside $SNAP).
 while IFS= read -r link; do
     [ -n "$link" ] || continue
     tgt="$(readlink "$ROOT/$link" 2>/dev/null || true)"
     case "$tgt" in
-        /*) resolved="$tgt" ;;
-        *)  resolved="$(cd "$ROOT/$(dirname "$link")" 2>/dev/null && cd "$(dirname "$tgt")" 2>/dev/null && pwd)/$(basename "$tgt")" ;;
+        /*)
+            echo "Error: tracked symlink '$link' has an absolute target ($tgt) — refusing: in the snapshot it would still point outside the snapshot (write-escape risk)." >&2
+            exit 1 ;;
     esac
+    # relative target: must resolve within $ROOT
+    resolved="$(cd "$ROOT/$(dirname "$link")" 2>/dev/null && cd "$(dirname "$tgt")" 2>/dev/null && pwd)/$(basename "$tgt")"
     case "$resolved" in
         "$ROOT"/*|"$ROOT") : ;;
         *) echo "Error: tracked symlink '$link' resolves outside the repo ($resolved) — refusing (write-escape risk)." >&2; exit 1 ;;

@@ -32,6 +32,11 @@ chmod +x "$WORK/bin/agy"
 PROJ="$WORK/proj"; mkdir -p "$PROJ"
 ( cd "$PROJ" && git init -q && echo committed > tracked.txt && git add -A \
   && git -c user.email=t@t -c user.name=t commit -qm init )
+# Add a relative in-repo symlink; the happy-path run below must still succeed,
+# proving relative symlinks resolving within $ROOT are allowed.
+ln -s tracked.txt "$PROJ/rel_link"
+( cd "$PROJ" && git add rel_link \
+  && git -c user.email=t@t -c user.name=t commit -qm "add relative in-repo symlink" )
 echo "dirty-edit" >> "$PROJ/tracked.txt"          # uncommitted tracked change
 HEAD_BEFORE="$(git -C "$PROJ" rev-parse HEAD)"
 
@@ -96,5 +101,21 @@ grep -qi "symlink" "$SYML_ERR" || fail "symlink-escape failure not reported on s
 # Cleanup: remove the escaping symlink and revert to pre-symlink state.
 ( cd "$PROJ" && git rm -qf escape_link \
   && git -c user.email=t@t -c user.name=t commit -qm "remove escaping symlink" )
+
+# --- absolute-in-repo symlink guard test ---
+# An absolute symlink whose target is inside $ROOT must also be rejected:
+# git clone copies symlink content verbatim, so inside the snapshot it still
+# points at the REAL repo path (write-escape risk).
+ABS_IN_REPO_ERR="$WORK/abs_in_repo_err.txt"
+ln -s "$PROJ/tracked.txt" "$PROJ/abs_in_repo_link"
+( cd "$PROJ" && git add abs_in_repo_link \
+  && git -c user.email=t@t -c user.name=t commit -qm "add absolute-in-repo symlink" )
+if ( cd "$PROJ" && PATH="$WORK/bin:$PATH" bash "$WRAPPER" ) >/dev/null 2>"$ABS_IN_REPO_ERR"; then
+    fail "wrapper should hard-fail on an absolute tracked symlink (even if inside repo)"
+fi
+grep -qi "symlink" "$ABS_IN_REPO_ERR" || fail "absolute-in-repo symlink failure not reported on stderr"
+# Cleanup.
+( cd "$PROJ" && git rm -qf abs_in_repo_link \
+  && git -c user.email=t@t -c user.name=t commit -qm "remove absolute-in-repo symlink" )
 
 echo "PASS: ask_gemini.sh isolation test"
