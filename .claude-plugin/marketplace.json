@@ -9,7 +9,7 @@
     {
       "name": "cli-consultants",
       "description": "Three-channel review flow: Codex + optional Gemini + Plan-subagent. v2.0 — Plan-subagent is now MANDATORY on every final-pass in Full mode (BREAKING vs v1.x). See MIGRATION.md.",
-      "version": "2.0.0",
+      "version": "2.1.0",
       "source": "./",
       "author": {
         "name": "Sergey",
