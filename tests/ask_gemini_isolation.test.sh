@@ -52,4 +52,18 @@ fi
 grep -qi "submodule" "$WORK/sm_err.txt"              || fail "submodule failure not reported"
 rm -f "$PROJ/.gitmodules"
 
+# NOTE: the "un-appliable-diff" hard-fail branch (wrapper clones HEAD then
+# applies `git diff HEAD`) is a defensive guard that is not deterministically
+# reproducible here without mocking git itself: a fresh clone of the same HEAD
+# will always accept that diff cleanly.  A mock-based test would verify the
+# mock rather than real wrapper behavior, so that path is intentionally left
+# uncovered by this suite.
+
+# --- not-a-git-repo guard fails loud ---
+NOTREPO="$WORK/notrepo"; mkdir -p "$NOTREPO"
+if ( cd "$NOTREPO" && PATH="$WORK/bin:$PATH" bash "$WRAPPER" ) >/dev/null 2>"$WORK/nr_err.txt"; then
+    fail "wrapper should hard-fail outside a git repo"
+fi
+grep -qi "git repository" "$WORK/nr_err.txt" || fail "not-a-git-repo failure not reported"
+
 echo "PASS: ask_gemini.sh isolation test"
