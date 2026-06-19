@@ -233,7 +233,7 @@ Always prefix the Gemini question text with:
 
 > Do not modify any files. Analysis/review only — read and grep the repo as needed, but no edits, no writes, no shell side-effects.
 
-`agy` has **no** read-only flag — in `-p` mode it auto-approves writes. Two layers protect you: (1) `ask_gemini.sh` runs `agy` against a disposable `git clone` snapshot, so any write it makes is discarded and never touches your repo; (2) this prompt prefix is the **primary behavioral guardrail** that keeps it from trying in the first place. The prefix is mandatory and load-bearing. **Also: phrase questions with repo-relative paths only** — `agy` can still write to absolute paths (`/tmp`, `$HOME`) outside the snapshot.
+`agy` has **no** read-only flag — in `-p` mode it auto-approves writes. Two layers protect you: (1) `ask_gemini.sh` runs `agy` against a disposable `git clone` snapshot, so any write it makes is discarded and never touches your repo; (2) this prompt prefix is the **primary behavioral guardrail** that keeps it from trying in the first place. The prefix is mandatory and load-bearing. **Also: phrase questions with repo-relative paths only** — `agy` can still write to absolute paths (`/tmp`, `$HOME`) outside the snapshot. Additionally, the wrapper (a) immediately removes the clone's `origin` remote after cloning, so the snapshot cannot push to or mutate any ref in the real repo, and (b) rejects any tracked symlink whose target resolves outside the repo root before the snapshot is created, closing a write-escape path where a symlink could redirect agy's writes out of the clone.
 
 Codex respects `-s read-only` reliably — no prefix needed.
 

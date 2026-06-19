@@ -1,6 +1,8 @@
 # CLI Consultants — Claude Code plugin
 
 > **v2.0 — BREAKING:** Plan-subagent is now mandatory on every final-pass in Full mode (was optional bonus in v1.x). Scorecard schema bumped to 3 columns. See [MIGRATION.md](./MIGRATION.md) for the upgrade path. Existing scorecard files are left untouched; the policy change is loud-by-design.
+>
+> **v2.1:** Gemini channel now runs on the Antigravity CLI (`agy`) — Google EOL'd the `gemini` CLI on 2026-06-18. The wrapper (`ask_gemini.sh`) severs the clone's `origin` to prevent push-escapes and rejects tracked symlinks escaping the repo root. Human-facing name stays **Gemini**. Reinstall `ask_gemini.sh` via the `setting-up-cli-consultants` skill.
 
 Three-channel review flow (Codex + optional Gemini + Plan-subagent) as a Claude Code plugin. Ships two skills:
 

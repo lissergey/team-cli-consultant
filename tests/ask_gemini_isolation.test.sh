@@ -18,8 +18,13 @@ cat > "$WORK/bin/agy" <<'FAKE'
 # Drain stdin (the prompt), prove we CAN write (into cwd = the snapshot), answer.
 cat >/dev/null
 echo "SENTINEL_FROM_AGY" > ./agy_was_here.txt
-git -C . commit -aqm "agy meddling" 2>/dev/null || true
-echo "FAKE_AGY_ANSWER"
+# Stage + commit (real git ops) and attempt a push back to origin (exercises push-escape path).
+git -C . add -A >/dev/null 2>&1 || true
+git -C . commit -qm "agy meddling" >/dev/null 2>&1 || true
+git -C . push -q origin HEAD:agy-escape >/dev/null 2>&1 || true
+# Emit NUL byte and ANSI escape to exercise sanitization.
+printf 'FAKE_AGY_ANSWER\nclean line\n'
+printf '\000\033[2J'
 FAKE
 chmod +x "$WORK/bin/agy"
 
@@ -44,6 +49,17 @@ grep -q "FAKE_AGY_ANSWER" /tmp/gemini_answer.txt     || fail "answer not written
 [ "$(git -C "$PROJ" rev-parse HEAD)" = "$HEAD_BEFORE" ] || fail "agy commit leaked into the real repo"
 grep -q "dirty-edit" "$PROJ/tracked.txt"             || fail "real working tree was mutated"
 
+# --- push-escape assertion: no agy-escape ref must exist in the real repo ---
+git -C "$PROJ" rev-parse --verify --quiet refs/heads/agy-escape >/dev/null \
+  && fail "agy push escaped into the real repo" || true
+
+# --- sanitization assertion: answer file must contain no NUL bytes ---
+if tr -d '\000' < /tmp/gemini_answer.txt | cmp -s - /tmp/gemini_answer.txt; then
+    : # no NUL bytes — good
+else
+    fail "answer file still contains NUL bytes (sanitization failed)"
+fi
+
 # --- submodule guard fails loud ---
 echo "[submodule \"x\"]" > "$PROJ/.gitmodules"
 if ( cd "$PROJ" && PATH="$WORK/bin:$PATH" bash "$WRAPPER" ) >/dev/null 2>"$WORK/sm_err.txt"; then
@@ -65,5 +81,20 @@ if ( cd "$NOTREPO" && PATH="$WORK/bin:$PATH" bash "$WRAPPER" ) >/dev/null 2>"$WO
     fail "wrapper should hard-fail outside a git repo"
 fi
 grep -qi "git repository" "$WORK/nr_err.txt" || fail "not-a-git-repo failure not reported"
+
+# --- symlink-escape guard test ---
+# Create a tracked symlink pointing outside the repo; wrapper must exit non-zero.
+ln -s /tmp/outside_target "$PROJ/escape_link"
+( cd "$PROJ" && git add escape_link \
+  && git -c user.email=t@t -c user.name=t commit -qm "add escaping symlink" )
+SYML_OUT="$WORK/syml_out.txt"
+SYML_ERR="$WORK/syml_err.txt"
+if ( cd "$PROJ" && PATH="$WORK/bin:$PATH" bash "$WRAPPER" ) >"$SYML_OUT" 2>"$SYML_ERR"; then
+    fail "wrapper should hard-fail on a tracked symlink escaping the repo"
+fi
+grep -qi "symlink" "$SYML_ERR" || fail "symlink-escape failure not reported on stderr"
+# Cleanup: remove the escaping symlink and revert to pre-symlink state.
+( cd "$PROJ" && git rm -qf escape_link \
+  && git -c user.email=t@t -c user.name=t commit -qm "remove escaping symlink" )
 
 echo "PASS: ask_gemini.sh isolation test"

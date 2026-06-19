@@ -8,7 +8,7 @@
   "plugins": [
     {
       "name": "cli-consultants",
-      "description": "Three-channel review flow: Codex + optional Gemini + Plan-subagent. v2.0 — Plan-subagent is now MANDATORY on every final-pass in Full mode (BREAKING vs v1.x). See MIGRATION.md.",
+      "description": "Three-channel review flow: Codex + optional Gemini + Plan-subagent. v2.0 — Plan-subagent is now MANDATORY on every final-pass in Full mode (BREAKING vs v1.x). v2.1 — Gemini channel now runs on the Antigravity CLI (agy); wrapper severs clone origin and rejects escaping symlinks. See MIGRATION.md.",
       "version": "2.1.0",
       "source": "./",
       "author": {

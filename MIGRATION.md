@@ -60,6 +60,8 @@ Trigger description updated: "at least 2 of 3 consultants engaged" (was: "both c
 - Failure modes for Codex 429 / Gemini drift (Plan-subagent was already mandatory replacement)
 - Agent-execution question on final-pass (introduced in v1.2.0; still mandatory)
 
+> **Note for v1.x → v2.1 readers:** The statements above ("wrappers unchanged", "No wrapper scripts to reinstall") describe the v2.0 release only. **v2.1 DOES change the Gemini wrapper** (`tools/ask_gemini.sh`): it migrates from the EOL'd `gemini` CLI to `agy`, severs the clone's `origin` to prevent push-escapes, and adds tracked-symlink escape detection plus output sanitization. See the **v2.1** section above for what you need to do.
+
 ## Action required for existing installations
 
 If your project has `tools/ask_codex.sh` and `tools/ask_gemini.sh` already wired up from v1.x:
@@ -68,7 +70,7 @@ If your project has `tools/ask_codex.sh` and `tools/ask_gemini.sh` already wired
 2. (Optional) Re-run the `setting-up-cli-consultants` skill — it's idempotent. New install would write the v2.0 scorecard schema and refresh the CLAUDE.md section text.
 3. Communicate to teammates: from now on, every final-pass dispatches all three reviewers in parallel.
 
-No wrapper scripts to reinstall, no session re-priming, no auth changes.
+No wrapper scripts to reinstall, no session re-priming, no auth changes. (This applies to the v2.0 release; v2.1 requires reinstalling `ask_gemini.sh` — see the v2.1 section above.)
 
 ## Parked for v2.1
 
